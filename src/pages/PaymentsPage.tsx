@@ -33,7 +33,7 @@ export const PaymentsPage: React.FC = () => {
     amount: 0,
     payment_date: getTodayISO(),
     payment_method: 'Chuyển khoản',
-    receiving_account: 'Tài khoản Công ty (Vietcombank)',
+    receiving_account: 'Ngân hàng TMCP Kỹ Thương Việt Nam(STK: 21826888)',
     bank_tx_code: '',
     notes: '',
   });
@@ -109,17 +109,15 @@ export const PaymentsPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setTab('transactions')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-              tab === 'transactions' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
-            }`}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${tab === 'transactions' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
+              }`}
           >
             1. Nhật ký giao dịch Thực thu ({filteredPayments.length})
           </button>
           <button
             onClick={() => setTab('debt_by_project')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-              tab === 'debt_by_project' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
-            }`}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${tab === 'debt_by_project' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
+              }`}
           >
             2. Theo dõi Công nợ & Thanh toán theo Dự án
           </button>
@@ -179,216 +177,215 @@ export const PaymentsPage: React.FC = () => {
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           <div className="overflow-x-auto touch-scroll">
             <table className="w-full text-xs text-left min-w-[750px]">
-            <thead className="bg-slate-100 text-slate-600 uppercase">
-              <tr>
-                <th className="px-4 py-3">Mã GD</th>
-                <th className="px-4 py-3">Dự án</th>
-                <th className="px-4 py-3">Đợt</th>
-                <th className="px-4 py-3">Ngày nhận tiền</th>
-                <th className="px-4 py-3 text-right">Số tiền thực thu</th>
-                <th className="px-4 py-3">Phương thức / Ngân hàng</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3">Người xác nhận</th>
-                <th className="px-4 py-3 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {filteredPayments.length === 0 ? (
+              <thead className="bg-slate-100 text-slate-600 uppercase">
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
-                    Chưa có giao dịch thanh toán nào.
-                  </td>
+                  <th className="px-4 py-3">Mã GD</th>
+                  <th className="px-4 py-3">Dự án</th>
+                  <th className="px-4 py-3">Đợt</th>
+                  <th className="px-4 py-3">Ngày nhận tiền</th>
+                  <th className="px-4 py-3 text-right">Số tiền thực thu</th>
+                  <th className="px-4 py-3">Phương thức / Ngân hàng</th>
+                  <th className="px-4 py-3">Trạng thái</th>
+                  <th className="px-4 py-3">Người xác nhận</th>
+                  <th className="px-4 py-3 text-right">Thao tác</th>
                 </tr>
-              ) : (
-                filteredPayments.map((pay) => {
-                  const proj = scopedProjects.find((p) => p.id === pay.project_id);
-                  return (
-                    <tr key={pay.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-mono font-bold text-indigo-600">{pay.transaction_code}</td>
-                      <td className="px-4 py-3">
-                        <div className="font-bold text-slate-900">{proj?.name || '—'}</div>
-                        <div className="text-[11px] font-mono text-slate-500">{proj?.project_code}</div>
-                      </td>
-                      <td className="px-4 py-3 font-semibold">{pay.installment_name}</td>
-                      <td className="px-4 py-3">{formatDate(pay.payment_date)}</td>
-                      <td className="px-4 py-3 text-right font-bold text-emerald-700">
-                        {formatCurrency(pay.amount)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div>{pay.payment_method}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {pay.receiving_account} {pay.bank_tx_code ? `• ${pay.bank_tx_code}` : ''}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                            pay.status === 'Đã xác nhận'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : pay.status === 'Chờ xác nhận'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-rose-100 text-rose-800'
-                          }`}
-                        >
-                          {pay.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">{pay.confirmed_by || '—'}</td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex flex-col items-end gap-1.5">
-                        {pay.status === 'Chờ xác nhận' && canAction('payments', 'confirm_tx') && (
-                          <button
-                            disabled={confirmingPaymentId === pay.id || cancelingPaymentId === pay.id}
-                            onClick={async () => {
-                              if (confirmingPaymentId || cancelingPaymentId) return;
-                              setConfirmingPaymentId(pay.id);
-                              try {
-                                await confirmPayment(pay.id);
-                              } finally {
-                                setConfirmingPaymentId(null);
-                              }
-                            }}
-                            className="inline-flex items-center justify-center gap-1 w-32 h-7 rounded-lg border border-[#1558C9] bg-[#1558C9] hover:opacity-90 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {filteredPayments.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                      Chưa có giao dịch thanh toán nào.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredPayments.map((pay) => {
+                    const proj = scopedProjects.find((p) => p.id === pay.project_id);
+                    return (
+                      <tr key={pay.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-mono font-bold text-indigo-600">{pay.transaction_code}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-900">{proj?.name || '—'}</div>
+                          <div className="text-[11px] font-mono text-slate-500">{proj?.project_code}</div>
+                        </td>
+                        <td className="px-4 py-3 font-semibold">{pay.installment_name}</td>
+                        <td className="px-4 py-3">{formatDate(pay.payment_date)}</td>
+                        <td className="px-4 py-3 text-right font-bold text-emerald-700">
+                          {formatCurrency(pay.amount)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div>{pay.payment_method}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {pay.receiving_account} {pay.bank_tx_code ? `• ${pay.bank_tx_code}` : ''}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${pay.status === 'Đã xác nhận'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : pay.status === 'Chờ xác nhận'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-rose-100 text-rose-800'
+                              }`}
                           >
-                            {confirmingPaymentId === pay.id ? (
-                              <>
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang xác nhận...
-                              </>
-                            ) : (
-                              <>
-                                <CheckCircle2 className="w-3.5 h-3.5" /> Xác nhận
-                              </>
-                            )}
-                          </button>
-                        )}
-                        {(pay.status === 'Chờ xác nhận' || pay.status === 'Đã xác nhận') &&
-                          canAction('payments', 'confirm_tx') && (
-                            <button
-                              disabled={confirmingPaymentId === pay.id || cancelingPaymentId === pay.id}
-                              onClick={async () => {
-                                if (confirmingPaymentId || cancelingPaymentId) return;
-                                const reason = window.prompt(
-                                  'Nhập lý do hủy hoặc lập giao dịch điều chỉnh/hoàn tiền:',
-                                  'Điều chỉnh số liệu đối soát'
-                                );
-                                if (reason) {
-                                  setCancelingPaymentId(pay.id);
+                            {pay.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">{pay.confirmed_by || '—'}</td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex flex-col items-end gap-1.5">
+                            {pay.status === 'Chờ xác nhận' && canAction('payments', 'confirm_tx') && (
+                              <button
+                                disabled={confirmingPaymentId === pay.id || cancelingPaymentId === pay.id}
+                                onClick={async () => {
+                                  if (confirmingPaymentId || cancelingPaymentId) return;
+                                  setConfirmingPaymentId(pay.id);
                                   try {
-                                    await cancelOrRefundPayment(pay.id, reason);
+                                    await confirmPayment(pay.id);
                                   } finally {
-                                    setCancelingPaymentId(null);
+                                    setConfirmingPaymentId(null);
                                   }
-                                }
-                              }}
-                              className="inline-flex items-center justify-center gap-1 w-32 h-7 rounded-lg border border-[#D4FF24] bg-[#D4FF24] hover:opacity-90 text-[#030407] text-[11px] font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                            >
-                              {cancelingPaymentId === pay.id ? (
-                                <>
-                                  <Loader2 className="w-3 h-3 animate-spin" /> Đang xử lý...
-                                </>
-                              ) : (
-                                <>
-                                  <Ban className="w-3 h-3" /> Điều chỉnh/Hủy
-                                </>
-                              )}
-                            </button>
-                          )}
-                        {isAdmin && (
-                          <button
-                            disabled={
-                              deletingPaymentId === pay.id ||
-                              confirmingPaymentId === pay.id ||
-                              cancelingPaymentId === pay.id
-                            }
-                            onClick={async () => {
-                              if (deletingPaymentId || confirmingPaymentId || cancelingPaymentId) return;
-                              if (
-                                !window.confirm(
-                                  `Xóa vĩnh viễn giao dịch "${pay.transaction_code}" (${formatCurrency(
-                                    pay.amount
-                                  )})? Thao tác này không thể hoàn tác.`
-                                )
-                              )
-                                return;
-                              setDeletingPaymentId(pay.id);
-                              try {
-                                const res = await deletePayment(pay.id);
-                                if (!res.ok) window.alert(res.error || 'Không thể xóa giao dịch.');
-                              } finally {
-                                setDeletingPaymentId(null);
-                              }
-                            }}
-                            className="inline-flex items-center justify-center gap-1 w-32 h-7 rounded-lg border border-[#030407] bg-[#030407] hover:opacity-85 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                          >
-                            {deletingPaymentId === pay.id ? (
-                              <>
-                                <Loader2 className="w-3 h-3 animate-spin" /> Đang xóa...
-                              </>
-                            ) : (
-                              <>
-                                <Trash2 className="w-3 h-3" /> Xóa
-                              </>
+                                }}
+                                className="inline-flex items-center justify-center gap-1 w-32 h-7 rounded-lg border border-[#1558C9] bg-[#1558C9] hover:opacity-90 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                              >
+                                {confirmingPaymentId === pay.id ? (
+                                  <>
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang xác nhận...
+                                  </>
+                                ) : (
+                                  <>
+                                    <CheckCircle2 className="w-3.5 h-3.5" /> Xác nhận
+                                  </>
+                                )}
+                              </button>
                             )}
-                          </button>
-                        )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                            {(pay.status === 'Chờ xác nhận' || pay.status === 'Đã xác nhận') &&
+                              canAction('payments', 'confirm_tx') && (
+                                <button
+                                  disabled={confirmingPaymentId === pay.id || cancelingPaymentId === pay.id}
+                                  onClick={async () => {
+                                    if (confirmingPaymentId || cancelingPaymentId) return;
+                                    const reason = window.prompt(
+                                      'Nhập lý do hủy hoặc lập giao dịch điều chỉnh/hoàn tiền:',
+                                      'Điều chỉnh số liệu đối soát'
+                                    );
+                                    if (reason) {
+                                      setCancelingPaymentId(pay.id);
+                                      try {
+                                        await cancelOrRefundPayment(pay.id, reason);
+                                      } finally {
+                                        setCancelingPaymentId(null);
+                                      }
+                                    }
+                                  }}
+                                  className="inline-flex items-center justify-center gap-1 w-32 h-7 rounded-lg border border-[#D4FF24] bg-[#D4FF24] hover:opacity-90 text-[#030407] text-[11px] font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                >
+                                  {cancelingPaymentId === pay.id ? (
+                                    <>
+                                      <Loader2 className="w-3 h-3 animate-spin" /> Đang xử lý...
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Ban className="w-3 h-3" /> Điều chỉnh/Hủy
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            {isAdmin && (
+                              <button
+                                disabled={
+                                  deletingPaymentId === pay.id ||
+                                  confirmingPaymentId === pay.id ||
+                                  cancelingPaymentId === pay.id
+                                }
+                                onClick={async () => {
+                                  if (deletingPaymentId || confirmingPaymentId || cancelingPaymentId) return;
+                                  if (
+                                    !window.confirm(
+                                      `Xóa vĩnh viễn giao dịch "${pay.transaction_code}" (${formatCurrency(
+                                        pay.amount
+                                      )})? Thao tác này không thể hoàn tác.`
+                                    )
+                                  )
+                                    return;
+                                  setDeletingPaymentId(pay.id);
+                                  try {
+                                    const res = await deletePayment(pay.id);
+                                    if (!res.ok) window.alert(res.error || 'Không thể xóa giao dịch.');
+                                  } finally {
+                                    setDeletingPaymentId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center justify-center gap-1 w-32 h-7 rounded-lg border border-[#030407] bg-[#030407] hover:opacity-85 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                              >
+                                {deletingPaymentId === pay.id ? (
+                                  <>
+                                    <Loader2 className="w-3 h-3 animate-spin" /> Đang xóa...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Trash2 className="w-3 h-3" /> Xóa
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           <div className="overflow-x-auto touch-scroll">
             <table className="w-full text-xs text-left min-w-[750px]">
-            <thead className="bg-slate-100 text-slate-600 uppercase">
-              <tr>
-                <th className="px-4 py-3">Mã DA</th>
-                <th className="px-4 py-3">Dự án / Khách hàng</th>
-                <th className="px-4 py-3 text-right">Giá trị HĐ sau thuế</th>
-                <th className="px-4 py-3 text-right">Thực thu đã xác nhận</th>
-                <th className="px-4 py-3 text-right">Công nợ còn lại</th>
-                <th className="px-4 py-3 text-right">Tiền thừa (nếu có)</th>
-                <th className="px-4 py-3">Trạng thái thanh toán</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {scopedProjects
-                .filter((p) => !p.is_archived && p.status !== 'Hủy dự án')
-                .map((p) => {
-                  const cust = customers.find((c) => c.id === p.customer_id);
-                  const f = getProjectFinancials(p);
-                  return (
-                    <tr key={p.id}>
-                      <td className="px-4 py-3 font-mono font-bold text-indigo-600">{p.project_code}</td>
-                      <td className="px-4 py-3">
-                        <div className="font-bold text-slate-900">{p.name}</div>
-                        <div className="text-[11px] text-slate-500">{cust?.name || '—'}</div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold">{formatCurrency(f.revenueAfterTax)}</td>
-                      <td className="px-4 py-3 text-right font-bold text-emerald-700">
-                        {formatCurrency(f.confirmedPayments)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-bold text-rose-600">
-                        {formatCurrency(f.remainingDebt)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-bold text-amber-600">
-                        {f.overpaidAmount > 0 ? formatCurrency(f.overpaidAmount) : '—'}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-800">
-                          {f.paymentStatusLabel}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
+              <thead className="bg-slate-100 text-slate-600 uppercase">
+                <tr>
+                  <th className="px-4 py-3">Mã DA</th>
+                  <th className="px-4 py-3">Dự án / Khách hàng</th>
+                  <th className="px-4 py-3 text-right">Giá trị HĐ sau thuế</th>
+                  <th className="px-4 py-3 text-right">Thực thu đã xác nhận</th>
+                  <th className="px-4 py-3 text-right">Công nợ còn lại</th>
+                  <th className="px-4 py-3 text-right">Tiền thừa (nếu có)</th>
+                  <th className="px-4 py-3">Trạng thái thanh toán</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {scopedProjects
+                  .filter((p) => !p.is_archived && p.status !== 'Hủy dự án')
+                  .map((p) => {
+                    const cust = customers.find((c) => c.id === p.customer_id);
+                    const f = getProjectFinancials(p);
+                    return (
+                      <tr key={p.id}>
+                        <td className="px-4 py-3 font-mono font-bold text-indigo-600">{p.project_code}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-900">{p.name}</div>
+                          <div className="text-[11px] text-slate-500">{cust?.name || '—'}</div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold">{formatCurrency(f.revenueAfterTax)}</td>
+                        <td className="px-4 py-3 text-right font-bold text-emerald-700">
+                          {formatCurrency(f.confirmedPayments)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-bold text-rose-600">
+                          {formatCurrency(f.remainingDebt)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-bold text-amber-600">
+                          {f.overpaidAmount > 0 ? formatCurrency(f.overpaidAmount) : '—'}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-800">
+                            {f.paymentStatusLabel}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
