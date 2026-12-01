@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { Download, TrendingUp, Lock, ChevronDown, ChevronRight, Layers } from 'lucide-react';
 import { useErp } from '../context/ErpContext';
 import { exportToExcel, formatCurrency } from '../lib/format';
@@ -9,6 +9,7 @@ export const ProfitReportPage: React.FC = () => {
     customers,
     employees,
     expenses,
+    costAllocations,
     jobTypes,
     currentRole,
     isFieldHidden,
@@ -26,10 +27,11 @@ export const ProfitReportPage: React.FC = () => {
   const hidePayments = isFieldHidden('payments');
   const hideDebt = isFieldHidden('debt');
 
-  const filteredProjects = useMemo(() => {
-    return scopedProjects.filter((p) => {
-      if (p.is_archived || p.status === 'Hủy dự án' || p.contract_status === 'Hủy') return false;
-      const d = p.contract_sign_date || p.received_date || p.created_at.slice(0, 10);
+  // Kiểm tra chuỗi ngày (YYYY-MM-DD) có thuộc đúng Năm / Quý / Tháng đang lọc hay không
+  const matchesPeriodFilter = useCallback(
+    (dateStr?: string | null) => {
+      const d = (dateStr || '').slice(0, 10);
+      if (!d || d.length < 7) return false;
       if (yearFilter !== 'all' && !d.startsWith(yearFilter)) return false;
       const m = Number(d.slice(5, 7));
       if (quarterFilter !== 'all') {
@@ -38,8 +40,17 @@ export const ProfitReportPage: React.FC = () => {
       }
       if (monthFilter !== 'all' && m !== Number(monthFilter)) return false;
       return true;
+    },
+    [yearFilter, quarterFilter, monthFilter]
+  );
+
+  const filteredProjects = useMemo(() => {
+    return scopedProjects.filter((p) => {
+      if (p.is_archived || p.status === 'Hủy dự án' || p.contract_status === 'Hủy') return false;
+      const d = p.contract_sign_date || p.received_date || p.created_at.slice(0, 10);
+      return matchesPeriodFilter(d);
     });
-  }, [scopedProjects, yearFilter, quarterFilter, monthFilter]);
+  }, [scopedProjects, matchesPeriodFilter]);
 
   const companyProfit = useMemo(() => {
     let revBefore = 0;
@@ -48,8 +59,6 @@ export const ProfitReportPage: React.FC = () => {
     let confirmedPaid = 0;
     let debt = 0;
     let directCost = 0;
-    let allocHr = 0;
-    let allocGeneral = 0;
 
     for (const p of filteredProjects) {
       const f = getProjectFinancials(p);
@@ -59,19 +68,42 @@ export const ProfitReportPage: React.FC = () => {
       confirmedPaid += f.confirmedPayments;
       debt += f.remainingDebt;
       directCost += f.directExpenses;
-      allocHr += f.allocatedHrCost;
-      allocGeneral += f.allocatedGeneralCost;
     }
 
-    // Chi phí vận hành & nhân sự toàn công ty chưa phân bổ hết
+    // Các khoản phân bổ chi phí nhân sự & vận hành chung thuộc đúng kỳ đang lọc
+    const scopedProjectIds = new Set(scopedProjects.map((p) => p.id));
+    const periodAllocations = costAllocations.filter((ca) => {
+      if (!scopedProjectIds.has(ca.project_id)) return false;
+      if (yearFilter !== 'all' && String(ca.period_year) !== yearFilter) return false;
+      const m = Number(ca.period_month);
+      if (quarterFilter !== 'all' && String(Math.ceil(m / 3)) !== quarterFilter) return false;
+      if (monthFilter !== 'all' && m !== Number(monthFilter)) return false;
+      return true;
+    });
+
+    const allocHr = periodAllocations
+      .filter((ca) => ca.cost_type === 'hr')
+      .reduce((s, ca) => s + (Number(ca.allocated_amount) || 0), 0);
+    const allocGeneral = periodAllocations
+      .filter((ca) => ca.cost_type === 'general')
+      .reduce((s, ca) => s + (Number(ca.allocated_amount) || 0), 0);
+
+    // Chi phí vận hành & nhân sự toàn công ty phát sinh đúng trong kỳ lọc (theo expense_date)
     const validStatuses = ['Đã duyệt', 'Chờ thanh toán', 'Đã thanh toán'];
     const rawHrExpenses = expenses
-      .filter((e) => e.expense_scope === 'hr' && validStatuses.includes(e.status))
+      .filter(
+        (e) =>
+          e.expense_scope === 'hr' &&
+          validStatuses.includes(e.status) &&
+          matchesPeriodFilter(e.expense_date || e.created_at)
+      )
       .reduce((s, e) => s + (e.is_vat_deductible ? Number(e.amount_before_tax) : Number(e.amount_after_tax)), 0);
     const rawOperatingExpenses = expenses
       .filter(
         (e) =>
-          ['general', 'marketing', 'other'].includes(e.expense_scope) && validStatuses.includes(e.status)
+          ['general', 'marketing', 'other'].includes(e.expense_scope) &&
+          validStatuses.includes(e.status) &&
+          matchesPeriodFilter(e.expense_date || e.created_at)
       )
       .reduce((s, e) => s + (e.is_vat_deductible ? Number(e.amount_before_tax) : Number(e.amount_after_tax)), 0);
 
@@ -96,7 +128,17 @@ export const ProfitReportPage: React.FC = () => {
       netProfit,
       margin,
     };
-  }, [filteredProjects, expenses, getProjectFinancials]);
+  }, [
+    filteredProjects,
+    scopedProjects,
+    expenses,
+    costAllocations,
+    yearFilter,
+    quarterFilter,
+    monthFilter,
+    matchesPeriodFilter,
+    getProjectFinancials,
+  ]);
 
   // Tổng hợp lợi nhuận theo từng Loại JOB (Mục 4)
   const jobProfitRows = useMemo(() => {

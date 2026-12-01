@@ -22,6 +22,7 @@ export const DashboardPage: React.FC<Props> = ({ onOpenExcelImport }) => {
     departments,
     teams,
     expenses,
+    costAllocations,
     attendance,
     leaveRequests,
     currentRole,
@@ -50,9 +51,8 @@ export const DashboardPage: React.FC<Props> = ({ onOpenExcelImport }) => {
       if (p.is_archived) return false;
       const dateStr = p.contract_sign_date || p.received_date || p.created_at.slice(0, 10);
       if (filterYear !== 'all' && !dateStr.startsWith(filterYear)) return false;
-      if (filterMonth !== 'all') {
-        const ym = `${filterYear}-${filterMonth.padStart(2, '0')}`;
-        if (!dateStr.startsWith(ym)) return false;
+      if (filterMonth !== 'all' && Number(dateStr.slice(5, 7)) !== Number(filterMonth)) {
+        return false;
       }
       if (filterDeptId !== 'all' && p.department_id !== filterDeptId) return false;
       if (filterTeamId !== 'all') {
@@ -85,8 +85,8 @@ export const DashboardPage: React.FC<Props> = ({ onOpenExcelImport }) => {
     let totalConfirmedPaid = 0;
     let totalDebt = 0;
     let directCost = 0;
-    let allocGeneral = 0;
-    let allocHr = 0;
+
+    const filteredProjIds = new Set<string>();
 
     for (const p of filteredProjects) {
       if (p.status === 'Chờ tiếp nhận') newProjects++;
@@ -107,28 +107,55 @@ export const DashboardPage: React.FC<Props> = ({ onOpenExcelImport }) => {
       }
 
       if (p.status !== 'Hủy dự án' && p.contract_status !== 'Hủy') {
+        filteredProjIds.add(p.id);
         const f = getProjectFinancials(p);
         revBeforeTax += f.revenueBeforeTax;
         revAfterTax += f.revenueAfterTax;
         totalConfirmedPaid += f.confirmedPayments;
         totalDebt += f.remainingDebt;
         directCost += f.directExpenses;
-        allocGeneral += f.allocatedGeneralCost;
-        allocHr += f.allocatedHrCost;
       }
     }
 
-    // Chi phí chung chưa phân bổ hoặc tổng chi phí vận hành trong kỳ
+    const isCompanyWide =
+      activeViewMode === 'executive' &&
+      filterDeptId === 'all' &&
+      filterTeamId === 'all' &&
+      filterStaffId === 'all';
+
+    const scopedIds = new Set(scopedProjects.map((p) => p.id));
+    const periodAllocations = costAllocations.filter((ca) => {
+      if (!(isCompanyWide ? scopedIds.has(ca.project_id) : filteredProjIds.has(ca.project_id))) {
+        return false;
+      }
+      if (filterYear !== 'all' && String(ca.period_year) !== filterYear) return false;
+      if (filterMonth !== 'all' && Number(ca.period_month) !== Number(filterMonth)) return false;
+      return true;
+    });
+
+    const allocGeneral = periodAllocations
+      .filter((ca) => ca.cost_type === 'general')
+      .reduce((s, ca) => s + (Number(ca.allocated_amount) || 0), 0);
+    const allocHr = periodAllocations
+      .filter((ca) => ca.cost_type === 'hr')
+      .reduce((s, ca) => s + (Number(ca.allocated_amount) || 0), 0);
+
+    // Chi phí chung & nhân sự phát sinh đúng trong kỳ lọc (theo Năm & Tháng của expense_date)
     const generalExpensesTotal = expenses
-      .filter(
-        (e) =>
-          e.expense_scope !== 'project' &&
-          ['Đã duyệt', 'Chờ thanh toán', 'Đã thanh toán'].includes(e.status) &&
-          (filterYear === 'all' || e.expense_date.startsWith(filterYear))
-      )
+      .filter((e) => {
+        if (e.expense_scope === 'project') return false;
+        if (!['Đã duyệt', 'Chờ thanh toán', 'Đã thanh toán'].includes(e.status)) return false;
+        const d = (e.expense_date || e.created_at || '').slice(0, 10);
+        if (!d || d.length < 7) return false;
+        if (filterYear !== 'all' && !d.startsWith(filterYear)) return false;
+        if (filterMonth !== 'all' && Number(d.slice(5, 7)) !== Number(filterMonth)) return false;
+        return true;
+      })
       .reduce((s, e) => s + (e.is_vat_deductible ? Number(e.amount_before_tax) : Number(e.amount_after_tax)), 0);
 
-    const effectiveGeneralCost = Math.max(allocGeneral + allocHr, generalExpensesTotal);
+    const effectiveGeneralCost = isCompanyWide
+      ? Math.max(allocGeneral + allocHr, generalExpensesTotal)
+      : allocGeneral + allocHr;
     const totalCost = directCost + effectiveGeneralCost;
     const grossProfit = revBeforeTax - directCost;
     const netProfit = revBeforeTax - totalCost;
@@ -153,7 +180,20 @@ export const DashboardPage: React.FC<Props> = ({ onOpenExcelImport }) => {
       netProfit,
       onTimeRate,
     };
-  }, [filteredProjects, expenses, filterYear, getProjectFinancials, today]);
+  }, [
+    filteredProjects,
+    scopedProjects,
+    expenses,
+    costAllocations,
+    activeViewMode,
+    filterYear,
+    filterMonth,
+    filterDeptId,
+    filterTeamId,
+    filterStaffId,
+    getProjectFinancials,
+    today,
+  ]);
 
   // Nhân sự & Chấm công hôm nay (Mục 10.1)
   const hrStats = useMemo(() => {
