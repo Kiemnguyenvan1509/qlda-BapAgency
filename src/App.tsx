@@ -22,6 +22,7 @@ import {
   RefreshCw,
   Sun,
   Moon,
+  Printer,
 } from 'lucide-react';
 import { ErpProvider, useErp } from './context/ErpContext';
 import { SupabaseSetupModal } from './components/SupabaseSetupModal';
@@ -39,6 +40,7 @@ import { ExpensesPage } from './pages/ExpensesPage';
 import { ProfitReportPage } from './pages/ProfitReportPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { PrintSupportPage } from './pages/PrintSupportPage';
 import { formatDateTime } from './lib/format';
 
 type ModuleKey =
@@ -53,7 +55,8 @@ type ModuleKey =
   | 'expenses'
   | 'profit'
   | 'reports'
-  | 'settings';
+  | 'settings'
+  | 'print_support';
 
 const NAV_ITEMS: Array<{ id: ModuleKey; label: string; stt: number; icon: React.ReactNode }> = [
   { stt: 1, id: 'dashboard', label: 'Dashboard Tổng quan', icon: <LayoutDashboard className="w-4 h-4" /> },
@@ -68,6 +71,7 @@ const NAV_ITEMS: Array<{ id: ModuleKey; label: string; stt: number; icon: React.
   { stt: 10, id: 'profit', label: 'Báo cáo lợi nhuận', icon: <TrendingUp className="w-4 h-4" /> },
   { stt: 11, id: 'reports', label: 'Báo cáo thống kê', icon: <BarChart3 className="w-4 h-4" /> },
   { stt: 12, id: 'settings', label: 'Cài đặt & Phân quyền', icon: <Settings className="w-4 h-4" /> },
+  { stt: 13, id: 'print_support', label: 'Quản lý Support in ấn', icon: <Printer className="w-4 h-4" /> },
 ];
 
 const MainShell: React.FC = () => {
@@ -480,6 +484,7 @@ const MainShell: React.FC = () => {
           {activeModule === 'settings' && isAdmin && (
             <SettingsPage onOpenSupabaseModal={() => setShowSupabaseModal(true)} />
           )}
+          {activeModule === 'print_support' && <PrintSupportPage />}
         </main>
       </div>
 

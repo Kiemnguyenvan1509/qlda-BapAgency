@@ -6,6 +6,7 @@ import { ProjectController } from '../controllers/projectController';
 import { FinanceController } from '../controllers/financeController';
 import { HrController } from '../controllers/hrController';
 import { AttendancePayrollController } from '../controllers/attendancePayrollController';
+import { PrintSupportController } from '../controllers/printSupportController';
 
 const router = Router();
 
@@ -74,5 +75,15 @@ router.patch('/overtime-requests/:id/status', AttendancePayrollController.update
 router.post('/payroll/generate', AttendancePayrollController.generatePayroll);
 router.put('/payroll-details/:id', AttendancePayrollController.updatePayrollDetail);
 router.patch('/payroll/:id/status', AttendancePayrollController.changePayrollStatus);
+
+// 8. Print Support (Phân hệ 13: Quản lý Support in ấn) Routes
+router.post('/print-support/rates', PrintSupportController.createRate);
+router.put('/print-support/rates/:id', PrintSupportController.updateRate);
+router.delete('/print-support/rates/:id', PrintSupportController.deleteRate);
+router.post('/print-support/jobs', PrintSupportController.createJob);
+router.put('/print-support/jobs/:id', PrintSupportController.updateJob);
+router.delete('/print-support/jobs/:id', PrintSupportController.deleteJob);
+router.post('/print-support/settlements', PrintSupportController.createSettlement);
+router.post('/print-support/settlements/:id/pay', PrintSupportController.recordSettlementPayment);
 
 export default router;

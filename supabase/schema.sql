@@ -455,6 +455,7 @@ CREATE TABLE IF NOT EXISTS public.payroll_details (
   valid_deductions NUMERIC(18,2) NOT NULL DEFAULT 0,
   insurance_tax NUMERIC(18,2) NOT NULL DEFAULT 0,
   advance_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+  support_fee NUMERIC(18,2) NOT NULL DEFAULT 0,
   net_salary NUMERIC(18,2) NOT NULL DEFAULT 0,
   notes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -493,6 +494,79 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
   new_data JSONB,
   ip_or_device TEXT DEFAULT 'Web Client',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 31. BẢNG ĐỊNH MỨC TIỀN CÔNG SUPPORT IN ẤN (Phân hệ 13)
+CREATE TABLE IF NOT EXISTS public.print_support_rates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code TEXT UNIQUE NOT NULL,
+  category_name TEXT NOT NULL,
+  unit_label TEXT NOT NULL DEFAULT 'Mẫu',
+  default_price NUMERIC(18,2) NOT NULL DEFAULT 0,
+  description TEXT,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  updated_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 32. BẢNG ĐỐI SOÁT & THANH TOÁN TIỀN CÔNG SUPPORT (Phân hệ 13)
+CREATE TABLE IF NOT EXISTS public.print_support_settlements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  settlement_code TEXT UNIQUE NOT NULL,
+  designer_id UUID NOT NULL REFERENCES public.employees(id) ON DELETE CASCADE,
+  period_month INTEGER NOT NULL CHECK (period_month >= 1 AND period_month <= 12),
+  period_year INTEGER NOT NULL,
+  total_jobs INTEGER NOT NULL DEFAULT 0,
+  total_quantity NUMERIC(12,2) NOT NULL DEFAULT 0,
+  total_fee_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+  paid_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+  remaining_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+  payment_status TEXT NOT NULL DEFAULT 'Chưa thanh toán' CHECK (payment_status IN ('Chưa thanh toán', 'Thanh toán một phần', 'Đã thanh toán')),
+  synced_expense_id UUID REFERENCES public.expenses(id) ON DELETE SET NULL,
+  payment_history JSONB NOT NULL DEFAULT '[]'::jsonb,
+  confirmed_by TEXT,
+  confirmed_at TIMESTAMPTZ,
+  notes TEXT,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 33. BẢNG DANH SÁCH CÔNG VIỆC SUPPORT IN ẤN (Phân hệ 13)
+CREATE TABLE IF NOT EXISTS public.print_support_jobs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_code TEXT UNIQUE NOT NULL,
+  received_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  print_order_code TEXT,
+  customer_id UUID REFERENCES public.customers(id) ON DELETE SET NULL,
+  customer_name TEXT NOT NULL,
+  rate_id UUID REFERENCES public.print_support_rates(id) ON DELETE SET NULL,
+  category_name TEXT NOT NULL,
+  description TEXT,
+  designer_id UUID REFERENCES public.employees(id) ON DELETE SET NULL,
+  quantity NUMERIC(12,2) NOT NULL DEFAULT 1,
+  unit_price NUMERIC(18,2) NOT NULL DEFAULT 0,
+  fee_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+  is_manual_fee BOOLEAN NOT NULL DEFAULT false,
+  deadline DATE,
+  status TEXT NOT NULL DEFAULT 'Chờ tiếp nhận' CHECK (status IN (
+    'Chờ tiếp nhận',
+    'Đang thực hiện',
+    'Chờ duyệt',
+    'Yêu cầu chỉnh sửa',
+    'Hoàn thành',
+    'Đã đối soát tiền công'
+  )),
+  revision_count INTEGER NOT NULL DEFAULT 0,
+  started_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  settlement_id UUID REFERENCES public.print_support_settlements(id) ON DELETE SET NULL,
+  notes TEXT,
+  activity_log JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- =================================================================================

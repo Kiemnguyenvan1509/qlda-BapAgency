@@ -36,6 +36,9 @@ import {
   NotificationItem,
   AuditLog,
   ExpenseStatus,
+  PrintSupportRate,
+  PrintSupportJob,
+  PrintSupportSettlement,
 } from '../types/database';
 
 export interface ProjectFinancialSummary {
@@ -92,6 +95,13 @@ interface ErpContextValue {
   payrollDetails: PayrollDetail[];
   notifications: NotificationItem[];
   auditLogs: AuditLog[];
+
+  printSupportSchemaReady: boolean;
+  printSupportRates: PrintSupportRate[];
+  printSupportJobs: PrintSupportJob[];
+  scopedPrintSupportJobs: PrintSupportJob[];
+  printSupportSettlements: PrintSupportSettlement[];
+  scopedPrintSupportSettlements: PrintSupportSettlement[];
 
   projectStatuses: string[];
   jobTypes: string[];
@@ -265,6 +275,23 @@ interface ErpContextValue {
     skippedCount: number;
     errors: string[];
   }>;
+
+  createPrintSupportRate: (payload: Partial<PrintSupportRate>) => Promise<{ ok: boolean; error?: string }>;
+  updatePrintSupportRate: (id: string, payload: Partial<PrintSupportRate>) => Promise<{ ok: boolean; error?: string }>;
+  deletePrintSupportRate: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  createPrintSupportJob: (payload: Partial<PrintSupportJob>) => Promise<{ ok: boolean; error?: string }>;
+  updatePrintSupportJob: (id: string, payload: Partial<PrintSupportJob>) => Promise<{ ok: boolean; error?: string }>;
+  deletePrintSupportJob: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  createPrintSupportSettlement: (payload: {
+    designer_id: string;
+    period_month: number;
+    period_year: number;
+    notes?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  payPrintSupportSettlement: (
+    settlementId: string,
+    payload: { amount: number; method: string; note?: string }
+  ) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const ErpContext = createContext<ErpContextValue | null>(null);
@@ -304,6 +331,11 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [payrollDetails, setPayrollDetails] = useState<PayrollDetail[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+
+  const [printSupportSchemaReady, setPrintSupportSchemaReady] = useState<boolean>(true);
+  const [printSupportRates, setPrintSupportRates] = useState<PrintSupportRate[]>([]);
+  const [printSupportJobs, setPrintSupportJobs] = useState<PrintSupportJob[]>([]);
+  const [printSupportSettlements, setPrintSupportSettlements] = useState<PrintSupportSettlement[]>([]);
 
   const [projectStatuses, setProjectStatuses] = useState<string[]>([
     'Chờ tiếp nhận',
@@ -426,6 +458,10 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPayrollDetails(d.payrollDetails || []);
         setNotifications(d.notifications || []);
         setAuditLogs(d.auditLogs || []);
+        setPrintSupportSchemaReady(d.printSupportSchemaReady !== false);
+        setPrintSupportRates(d.printSupportRates || []);
+        setPrintSupportJobs(d.printSupportJobs || []);
+        setPrintSupportSettlements(d.printSupportSettlements || []);
 
         if (Array.isArray(d.settings)) {
           for (const row of d.settings) {
@@ -669,6 +705,20 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (moduleCode === 'settings') {
         return code === 'super_admin' || code === 'admin';
       }
+      // Phân hệ 13: Quản lý Support in ấn (Mục 5 đặc tả)
+      if (moduleCode === 'print_support') {
+        if (code === 'super_admin' || code === 'admin') return true;
+        if (code === 'director') return true;
+        if (code === 'dept_manager') return action !== 'confirm_tx';
+        if (code === 'team_leader') return action !== 'delete' && action !== 'confirm_tx';
+        if (code === 'accountant') {
+          return action === 'view' || action === 'export' || action === 'approve' || action === 'confirm_tx';
+        }
+        if (code === 'designer') {
+          return action === 'view' || action === 'edit';
+        }
+        return action === 'view';
+      }
       if (code === 'super_admin' || code === 'admin') return true;
       if (code === 'director') {
         if (action === 'delete' && moduleCode === 'projects') return false;
@@ -749,6 +799,24 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     return employees.filter((e) => e.id === currentEmployee.id);
   }, [employees, currentRole, currentEmployee]);
+
+  const scopedPrintSupportJobs = React.useMemo(() => {
+    const roleCode = currentRole?.code || currentEmployee?.role_code || 'super_admin';
+    if (!currentRole || currentRole.data_scope === 'system' || roleCode === 'accountant' || !currentEmployee) {
+      return printSupportJobs;
+    }
+    const allowedEmpIds = new Set(scopedEmployees.map((e) => e.id));
+    return printSupportJobs.filter((j) => j.designer_id && allowedEmpIds.has(j.designer_id));
+  }, [printSupportJobs, currentRole, currentEmployee, scopedEmployees]);
+
+  const scopedPrintSupportSettlements = React.useMemo(() => {
+    const roleCode = currentRole?.code || currentEmployee?.role_code || 'super_admin';
+    if (!currentRole || currentRole.data_scope === 'system' || roleCode === 'accountant' || !currentEmployee) {
+      return printSupportSettlements;
+    }
+    const allowedEmpIds = new Set(scopedEmployees.map((e) => e.id));
+    return printSupportSettlements.filter((s) => allowedEmpIds.has(s.designer_id));
+  }, [printSupportSettlements, currentRole, currentEmployee, scopedEmployees]);
 
   const getProjectFinancials = useCallback(
     (project: Project): ProjectFinancialSummary => {
@@ -1315,6 +1383,81 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   };
 
+  // ======================== PRINT SUPPORT CONTROLLER CALLS ========================
+  const createPrintSupportRate = async (payload: Partial<PrintSupportRate>) => {
+    const res = await apiRequest('/print-support/rates', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) await refreshAll();
+    return res;
+  };
+
+  const updatePrintSupportRate = async (id: string, payload: Partial<PrintSupportRate>) => {
+    const res = await apiRequest(`/print-support/rates/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) await refreshAll();
+    return res;
+  };
+
+  const deletePrintSupportRate = async (id: string) => {
+    const res = await apiRequest(`/print-support/rates/${id}`, { method: 'DELETE' });
+    if (res.ok) await refreshAll();
+    return res;
+  };
+
+  const createPrintSupportJob = async (payload: Partial<PrintSupportJob>) => {
+    const res = await apiRequest('/print-support/jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) await refreshAll();
+    return res;
+  };
+
+  const updatePrintSupportJob = async (id: string, payload: Partial<PrintSupportJob>) => {
+    const res = await apiRequest(`/print-support/jobs/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) await refreshAll();
+    return res;
+  };
+
+  const deletePrintSupportJob = async (id: string) => {
+    const res = await apiRequest(`/print-support/jobs/${id}`, { method: 'DELETE' });
+    if (res.ok) await refreshAll();
+    return res;
+  };
+
+  const createPrintSupportSettlement = async (payload: {
+    designer_id: string;
+    period_month: number;
+    period_year: number;
+    notes?: string;
+  }) => {
+    const res = await apiRequest('/print-support/settlements', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) await refreshAll();
+    return res;
+  };
+
+  const payPrintSupportSettlement = async (
+    settlementId: string,
+    payload: { amount: number; method: string; note?: string }
+  ) => {
+    const res = await apiRequest(`/print-support/settlements/${settlementId}/pay`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) await refreshAll();
+    return res;
+  };
+
   return (
     <ErpContext.Provider
       value={{
@@ -1347,6 +1490,12 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         payrollDetails,
         notifications,
         auditLogs,
+        printSupportSchemaReady,
+        printSupportRates,
+        printSupportJobs,
+        scopedPrintSupportJobs,
+        printSupportSettlements,
+        scopedPrintSupportSettlements,
         projectStatuses,
         jobTypes,
         defaultVatRate,
@@ -1412,6 +1561,14 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         saveSystemSetting,
         markNotificationRead,
         importExcelRows,
+        createPrintSupportRate,
+        updatePrintSupportRate,
+        deletePrintSupportRate,
+        createPrintSupportJob,
+        updatePrintSupportJob,
+        deletePrintSupportJob,
+        createPrintSupportSettlement,
+        payPrintSupportSettlement,
       }}
     >
       {children}

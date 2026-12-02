@@ -15,6 +15,7 @@ export const ReportsPage: React.FC<Props> = ({ onOpenExcelImport }) => {
     employees,
     attendance,
     payrollDetails,
+    scopedPrintSupportJobs,
     getProjectFinancials,
   } = useErp();
 
@@ -207,6 +208,33 @@ export const ReportsPage: React.FC<Props> = ({ onOpenExcelImport }) => {
           '9_Bao_Cao_Bang_Luong'
         ),
     },
+    {
+      title: '10. Báo cáo Thống kê & Đối soát Support In Ấn',
+      desc: 'Tổng hợp toàn bộ công việc Support in ấn theo thời gian, Designer, hạng mục, sản lượng và đối soát tiền công.',
+      count: `${scopedPrintSupportJobs.length} job Support`,
+      onExport: () =>
+        exportToExcel(
+          scopedPrintSupportJobs.map((j) => {
+            const des = employees.find((e) => e.id === j.designer_id);
+            return {
+              'Mã Job': j.job_code,
+              'Ngày tiếp nhận': j.received_date,
+              'Mã đơn in': j.print_order_code || '',
+              'Khách hàng': j.customer_name,
+              'Hạng mục thiết kế': j.category_name,
+              'Designer phụ trách': des?.full_name || '',
+              'Số lượng sản phẩm': j.quantity,
+              'Đơn giá định mức': j.unit_price,
+              'Tiền công được tính': j.fee_amount,
+              Deadline: j.deadline || '',
+              'Trạng thái': j.status,
+              'Số lần sửa': j.revision_count,
+              'Ghi chú': j.notes || '',
+            };
+          }),
+          '10_Bao_Cao_Doi_Soat_Support_In_An'
+        ),
+    },
   ];
 
   return (
@@ -215,7 +243,7 @@ export const ReportsPage: React.FC<Props> = ({ onOpenExcelImport }) => {
         <div>
           <h3 className="text-base font-bold flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-indigo-400" />
-            Trung Tâm 9 Báo Cáo Thống Kê & Chuyển Đổi Dữ Liệu
+            Trung Tâm 10 Báo Cáo Thống Kê & Chuyển Đổi Dữ Liệu
           </h3>
           <p className="text-xs text-slate-300 mt-1">
             Xuất trực tiếp dữ liệu thật từ Supabase ra file Excel (.xlsx) hoặc nhập file Excel từ hệ thống Google Sheets

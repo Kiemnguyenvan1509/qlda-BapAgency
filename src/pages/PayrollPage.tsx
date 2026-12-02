@@ -8,6 +8,7 @@ export const PayrollPage: React.FC = () => {
   const {
     payrolls,
     payrollDetails,
+    printSupportJobs,
     employees,
     currentEmployee,
     currentRole,
@@ -43,6 +44,19 @@ export const PayrollPage: React.FC = () => {
       (canSeeOtherSalary || d.employee_id === currentEmployee?.id)
   );
   const isLocked = currentPayroll?.status === 'Đã khóa';
+  const periodPrefix = `${year}-${String(month).padStart(2, '0')}`;
+
+  // Tính tổng tiền công Support in ấn trong kỳ lương (chỉ hiển thị tham khảo tách biệt, trả riêng tại mục Đối soát Support)
+  const getSupportFeeForEmployee = (empId: string): number => {
+    return printSupportJobs
+      .filter((j) => {
+        if (j.designer_id !== empId) return false;
+        if (!['Hoàn thành', 'Đã đối soát tiền công'].includes(j.status)) return false;
+        const d = (j.completed_at || j.received_date || j.created_at || '').slice(0, 7);
+        return d === periodPrefix;
+      })
+      .reduce((s, j) => s + (Number(j.fee_amount) || 0), 0);
+  };
   const isReadOnlyRow = isLocked || !canManagePayroll;
 
   const handleGenerate = async () => {
@@ -230,7 +244,8 @@ export const PayrollPage: React.FC = () => {
                 <th className="px-3 py-3 text-center">Công hưởng / Chuẩn</th>
                 <th className="px-3 py-3 text-right">Lương theo công</th>
                 <th className="px-3 py-3 text-right">Phụ cấp</th>
-                <th className="px-3 py-3 text-right">Thưởng</th>
+                <th className="px-3 py-3 text-right">Thưởng / DA</th>
+                <th className="px-3 py-3 text-right">Công Support (Trả riêng)</th>
                 <th className="px-3 py-3 text-right">Tăng ca ({details.reduce((s, d) => s + d.overtime_hours, 0)}h)</th>
                 <th className="px-3 py-3 text-right">Khấu trừ hợp lệ</th>
                 <th className="px-3 py-3 text-right">Tạm ứng</th>
@@ -241,7 +256,7 @@ export const PayrollPage: React.FC = () => {
             <tbody className="divide-y divide-slate-200">
               {details.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-4 py-10 text-center text-slate-400">
+                  <td colSpan={12} className="px-4 py-10 text-center text-slate-400">
                     {canManagePayroll ? (
                       <>
                         Chưa có bảng lương cho Tháng {month}/{year}. Hãy nhấn{' '}
@@ -286,6 +301,12 @@ export const PayrollPage: React.FC = () => {
                           onChange={(e) => updatePayrollDetailItem(d.id, { bonus: Number(e.target.value) })}
                           className="w-24 px-2 py-1 text-right rounded border border-slate-300 bg-white disabled:bg-slate-100"
                         />
+                      </td>
+                      <td
+                        className="px-3 py-3 text-right font-semibold text-purple-700"
+                        title="Tiền công Support in ấn (Đối soát & thanh toán riêng tại Phân hệ 13, không cộng gộp vào Net cuối tháng)"
+                      >
+                        {formatCurrency(getSupportFeeForEmployee(d.employee_id))}
                       </td>
                       <td className="px-3 py-3 text-right text-indigo-700 font-semibold">
                         {formatCurrency(d.overtime_pay)}
@@ -370,8 +391,14 @@ export const PayrollPage: React.FC = () => {
                 <strong className="text-emerald-700">+{formatCurrency(selectedPayslip.allowance)}</strong>
               </div>
               <div className="flex justify-between">
-                <span>Thưởng:</span>
+                <span>Thưởng / Tiền công dự án:</span>
                 <strong className="text-emerald-700">+{formatCurrency(selectedPayslip.bonus)}</strong>
+              </div>
+              <div className="flex justify-between bg-purple-50 px-2.5 py-1.5 rounded-lg border border-purple-100">
+                <span className="text-purple-800">Tiền công Support in ấn (Đối soát & trả riêng):</span>
+                <strong className="text-purple-700">
+                  {formatCurrency(getSupportFeeForEmployee(selectedPayslip.employee_id))}
+                </strong>
               </div>
               <div className="flex justify-between">
                 <span>Tiền tăng ca ({selectedPayslip.overtime_hours} giờ):</span>

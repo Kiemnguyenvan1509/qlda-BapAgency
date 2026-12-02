@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   FileSpreadsheet,
   Filter,
+  Printer,
 } from 'lucide-react';
 import { useErp } from '../context/ErpContext';
 import { formatCurrency, formatDate, getTodayISO } from '../lib/format';
@@ -18,6 +19,7 @@ interface Props {
 export const DashboardPage: React.FC<Props> = ({ onOpenExcelImport }) => {
   const {
     scopedProjects,
+    scopedPrintSupportJobs,
     employees,
     departments,
     teams,
@@ -741,6 +743,84 @@ export const DashboardPage: React.FC<Props> = ({ onOpenExcelImport }) => {
           </div>
         </div>
       )}
+
+      {/* TỔNG HỢP SUPPORT IN ẤN TRÊN DASHBOARD TỔNG QUAN (Phân hệ 13 - Không cộng vào Doanh thu dự án) */}
+      {(() => {
+        const supportInPeriod = scopedPrintSupportJobs.filter((j) => {
+          const d = (j.received_date || j.created_at || '').slice(0, 10);
+          if (filterYear !== 'all' && !d.startsWith(filterYear)) return false;
+          if (filterMonth !== 'all' && Number(d.slice(5, 7)) !== Number(filterMonth)) return false;
+          if (filterStaffId !== 'all' && j.designer_id !== filterStaffId) return false;
+          if (filterDeptId !== 'all' || filterTeamId !== 'all') {
+            const des = employees.find((e) => e.id === j.designer_id);
+            if (filterDeptId !== 'all' && des?.department_id !== filterDeptId) return false;
+            if (filterTeamId !== 'all' && des?.team_id !== filterTeamId) return false;
+          }
+          return true;
+        });
+
+        const completedSupport = supportInPeriod.filter((j) =>
+          ['Hoàn thành', 'Đã đối soát tiền công'].includes(j.status)
+        );
+        const totalSupportCost = completedSupport.reduce((s, j) => s + (Number(j.fee_amount) || 0), 0);
+        const totalSupportQty = completedSupport.reduce((s, j) => s + (Number(j.quantity) || 0), 0);
+
+        const topDesMap = new Map<string, { name: string; jobs: number; fee: number }>();
+        for (const j of completedSupport) {
+          if (!j.designer_id) continue;
+          const emp = employees.find((e) => e.id === j.designer_id);
+          const cur = topDesMap.get(j.designer_id) || { name: emp?.full_name || 'Designer', jobs: 0, fee: 0 };
+          cur.jobs += 1;
+          cur.fee += Number(j.fee_amount) || 0;
+          topDesMap.set(j.designer_id, cur);
+        }
+        const topSupportDes = Array.from(topDesMap.values()).sort((a, b) => b.jobs - a.jobs)[0] || null;
+
+        return (
+          <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-purple-50 text-purple-600">
+                  <Printer className="w-5 h-5" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Tổng Hợp Hoạt Động & Chi Phí Support In Ấn (Phân hệ 13)
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Ghi nhận là chi phí nhân sự trực tiếp • Độc lập hoàn toàn, không làm tăng doanh thu dự án hoặc doanh thu in ấn.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-slate-500 block">Số lượng Job Support</span>
+                <strong className="text-base font-extrabold text-slate-900">
+                  {completedSupport.length} / {supportInPeriod.length} hoàn thành
+                </strong>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-slate-500 block">Tổng sản lượng hoàn thành</span>
+                <strong className="text-base font-extrabold text-indigo-700">{totalSupportQty} mẫu/trang</strong>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-slate-500 block">Tổng chi phí tiền công Support</span>
+                <strong className="text-base font-extrabold text-rose-600">
+                  {hideFinance ? 'Đã ẩn' : formatCurrency(totalSupportCost)}
+                </strong>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-slate-500 block">Designer hiệu suất cao nhất</span>
+                <strong className="text-sm font-extrabold text-emerald-700 truncate block">
+                  {topSupportDes ? `${topSupportDes.name} (${topSupportDes.jobs} job)` : 'Chưa có dữ liệu'}
+                </strong>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

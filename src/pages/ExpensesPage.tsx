@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Plus, Split, Download, Loader2 } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Plus, Split, Download, Loader2, Printer } from 'lucide-react';
 import { useErp } from '../context/ErpContext';
 import { AllocationMethod, ExpenseScope } from '../types/database';
 import { exportToExcel, formatCurrency, formatDate, getTodayISO } from '../lib/format';
@@ -10,13 +10,19 @@ export const ExpensesPage: React.FC = () => {
     expenseCategories,
     costAllocations,
     scopedProjects,
+    scopedPrintSupportJobs,
+    employees,
     canAction,
     createExpense,
     updateExpenseStatus,
     runCostAllocation,
   } = useErp();
 
-  const [tab, setTab] = useState<'list' | 'allocation'>('list');
+  const [tab, setTab] = useState<'list' | 'allocation' | 'support_print'>('list');
+  const [supMonthFilter, setSupMonthFilter] = useState<string>(String(new Date().getMonth() + 1));
+  const [supYearFilter, setSupYearFilter] = useState<string>(String(new Date().getFullYear()));
+  const [supDesignerFilter, setSupDesignerFilter] = useState<string>('all');
+  const [supCategoryFilter, setSupCategoryFilter] = useState<string>('all');
   const [scopeFilter, setScopeFilter] = useState<string>('all');
   const [showAddModal, setShowAddModal] = useState(false);
   const [isSubmittingExpense, setIsSubmittingExpense] = useState(false);
@@ -48,6 +54,55 @@ export const ExpensesPage: React.FC = () => {
     if (scopeFilter !== 'all' && e.expense_scope !== scopeFilter) return false;
     return true;
   });
+
+  // Lọc dữ liệu Chi phí Support in ấn theo Tháng, Designer và Hạng mục (Mục 4 đặc tả Phân hệ 13)
+  const supportExpenseSummary = useMemo(() => {
+    const completedJobs = scopedPrintSupportJobs.filter((j) => {
+      if (!['Hoàn thành', 'Đã đối soát tiền công'].includes(j.status)) return false;
+      const d = (j.completed_at || j.received_date || j.created_at || '').slice(0, 10);
+      if (supYearFilter !== 'all' && !d.startsWith(supYearFilter)) return false;
+      if (supMonthFilter !== 'all' && Number(d.slice(5, 7)) !== Number(supMonthFilter)) return false;
+      if (supDesignerFilter !== 'all' && j.designer_id !== supDesignerFilter) return false;
+      if (supCategoryFilter !== 'all' && j.category_name !== supCategoryFilter) return false;
+      return true;
+    });
+
+    const totalCost = completedJobs.reduce((s, j) => s + (Number(j.fee_amount) || 0), 0);
+    const categories = Array.from(new Set(scopedPrintSupportJobs.map((j) => j.category_name))).filter(Boolean);
+
+    const byDesignerMap = new Map<string, { name: string; count: number; qty: number; cost: number }>();
+    const byCategoryMap = new Map<string, { category: string; count: number; qty: number; cost: number }>();
+
+    for (const j of completedJobs) {
+      const des = employees.find((e) => e.id === j.designer_id);
+      const dKey = j.designer_id || 'unassigned';
+      const curD = byDesignerMap.get(dKey) || {
+        name: des?.full_name || 'Chưa gắn Designer',
+        count: 0,
+        qty: 0,
+        cost: 0,
+      };
+      curD.count += 1;
+      curD.qty += Number(j.quantity) || 0;
+      curD.cost += Number(j.fee_amount) || 0;
+      byDesignerMap.set(dKey, curD);
+
+      const cKey = j.category_name || 'Khác';
+      const curC = byCategoryMap.get(cKey) || { category: cKey, count: 0, qty: 0, cost: 0 };
+      curC.count += 1;
+      curC.qty += Number(j.quantity) || 0;
+      curC.cost += Number(j.fee_amount) || 0;
+      byCategoryMap.set(cKey, curC);
+    }
+
+    return {
+      jobs: completedJobs,
+      totalCost,
+      categories,
+      byDesigner: Array.from(byDesignerMap.values()).sort((a, b) => b.cost - a.cost),
+      byCategory: Array.from(byCategoryMap.values()).sort((a, b) => b.cost - a.cost),
+    };
+  }, [scopedPrintSupportJobs, supYearFilter, supMonthFilter, supDesignerFilter, supCategoryFilter, employees]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,6 +161,14 @@ export const ExpensesPage: React.FC = () => {
           >
             2. Phân bổ Chi phí chung & Nhân sự vào Dự án
           </button>
+          <button
+            onClick={() => setTab('support_print')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+              tab === 'support_print' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
+            }`}
+          >
+            3. Chi phí Support in ấn
+          </button>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
@@ -155,7 +218,7 @@ export const ExpensesPage: React.FC = () => {
         </div>
       </div>
 
-      {tab === 'list' ? (
+      {tab === 'list' && (
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           <div className="overflow-x-auto touch-scroll">
             <table className="w-full text-xs text-left min-w-[850px]">
@@ -299,7 +362,9 @@ export const ExpensesPage: React.FC = () => {
           </table>
           </div>
         </div>
-      ) : (
+      )}
+
+      {tab === 'allocation' && (
         <div className="space-y-6">
           <form
             onSubmit={handleRunAllocation}
@@ -428,6 +493,140 @@ export const ExpensesPage: React.FC = () => {
                 })}
               </tbody>
             </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: CHI PHÍ SUPPORT IN ẤN THEO THÁNG, DESIGNER & HẠNG MỤC */}
+      {tab === 'support_print' && (
+        <div className="space-y-4 text-xs">
+          <div className="bg-white rounded-2xl p-4 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-bold text-slate-900">
+              <Printer className="w-4 h-4 text-indigo-600" />
+              <span>Chi phí Nhân sự Trực tiếp từ Support In Ấn:</span>
+              <strong className="text-base text-rose-600">{formatCurrency(supportExpenseSummary.totalCost)}</strong>
+              <span className="text-slate-500 font-normal">({supportExpenseSummary.jobs.length} job hoàn thành)</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={supYearFilter}
+                onChange={(e) => setSupYearFilter(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="all">Tất cả năm</option>
+                <option value="2026">Năm 2026</option>
+                <option value="2025">Năm 2025</option>
+              </select>
+              <select
+                value={supMonthFilter}
+                onChange={(e) => setSupMonthFilter(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="all">Cả năm</option>
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <option key={m} value={String(m)}>
+                    Tháng {m}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={supDesignerFilter}
+                onChange={(e) => setSupDesignerFilter(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="all">Tất cả Designer</option>
+                {employees
+                  .filter((e) => e.role_code === 'designer')
+                  .map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.full_name}
+                    </option>
+                  ))}
+              </select>
+              <select
+                value={supCategoryFilter}
+                onChange={(e) => setSupCategoryFilter(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="all">Tất cả Hạng mục</option>
+                {supportExpenseSummary.categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-bold text-slate-800">
+                Chi phí Support theo từng Designer
+              </div>
+              <table className="w-full text-left">
+                <thead className="bg-slate-100 text-slate-600 uppercase">
+                  <tr>
+                    <th className="px-4 py-2.5">Designer</th>
+                    <th className="px-4 py-2.5 text-center">Số Job HT</th>
+                    <th className="px-4 py-2.5 text-center">Sản lượng</th>
+                    <th className="px-4 py-2.5 text-right">Tổng chi phí công</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {supportExpenseSummary.byDesigner.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-6 text-center text-slate-400">
+                        Chưa có chi phí Support trong kỳ lọc
+                      </td>
+                    </tr>
+                  ) : (
+                    supportExpenseSummary.byDesigner.map((d, i) => (
+                      <tr key={i}>
+                        <td className="px-4 py-2.5 font-bold">{d.name}</td>
+                        <td className="px-4 py-2.5 text-center font-semibold">{d.count}</td>
+                        <td className="px-4 py-2.5 text-center">{d.qty}</td>
+                        <td className="px-4 py-2.5 text-right font-bold text-rose-600">{formatCurrency(d.cost)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-bold text-slate-800">
+                Chi phí Support theo Hạng mục thiết kế
+              </div>
+              <table className="w-full text-left">
+                <thead className="bg-slate-100 text-slate-600 uppercase">
+                  <tr>
+                    <th className="px-4 py-2.5">Hạng mục in ấn</th>
+                    <th className="px-4 py-2.5 text-center">Số Job HT</th>
+                    <th className="px-4 py-2.5 text-center">Sản lượng</th>
+                    <th className="px-4 py-2.5 text-right">Tổng chi phí công</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {supportExpenseSummary.byCategory.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-6 text-center text-slate-400">
+                        Chưa có chi phí Support theo hạng mục
+                      </td>
+                    </tr>
+                  ) : (
+                    supportExpenseSummary.byCategory.map((c, i) => (
+                      <tr key={i}>
+                        <td className="px-4 py-2.5 font-bold">{c.category}</td>
+                        <td className="px-4 py-2.5 text-center font-semibold">{c.count}</td>
+                        <td className="px-4 py-2.5 text-center">{c.qty}</td>
+                        <td className="px-4 py-2.5 text-right font-bold text-indigo-700">{formatCurrency(c.cost)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

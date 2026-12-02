@@ -392,9 +392,96 @@ export interface PayrollDetail {
   valid_deductions: number;
   insurance_tax: number;
   advance_amount: number;
+  support_fee?: number;
   net_salary: number;
   notes?: string;
   created_at: string;
+}
+
+export type PrintSupportJobStatus =
+  | 'Chờ tiếp nhận'
+  | 'Đang thực hiện'
+  | 'Chờ duyệt'
+  | 'Yêu cầu chỉnh sửa'
+  | 'Hoàn thành'
+  | 'Đã đối soát tiền công';
+
+export interface PrintSupportRate {
+  id: string;
+  code: string;
+  category_name: string;
+  unit_label: string;
+  default_price: number;
+  description?: string;
+  is_active: boolean;
+  updated_by?: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface PrintSupportActivityItem {
+  at: string;
+  actor: string;
+  action: string;
+  detail?: string;
+}
+
+export interface PrintSupportJob {
+  id: string;
+  job_code: string;
+  received_date: string;
+  print_order_code?: string | null;
+  customer_id?: string | null;
+  customer_name: string;
+  rate_id?: string | null;
+  category_name: string;
+  description?: string | null;
+  designer_id: string | null;
+  quantity: number;
+  unit_price: number;
+  fee_amount: number;
+  is_manual_fee: boolean;
+  deadline?: string | null;
+  status: PrintSupportJobStatus;
+  revision_count: number;
+  started_at?: string | null;
+  completed_at?: string | null;
+  settlement_id?: string | null;
+  notes?: string | null;
+  activity_log: PrintSupportActivityItem[];
+  created_by?: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface PrintSupportPaymentHistoryItem {
+  paid_at: string;
+  amount: number;
+  method: string;
+  confirmed_by: string;
+  note?: string;
+}
+
+export interface PrintSupportSettlement {
+  id: string;
+  settlement_code: string;
+  designer_id: string;
+  period_month: number;
+  period_year: number;
+  total_jobs: number;
+  total_quantity: number;
+  total_fee_amount: number;
+  paid_amount: number;
+  remaining_amount: number;
+  payment_status: 'Chưa thanh toán' | 'Thanh toán một phần' | 'Đã thanh toán';
+  synced_expense_id?: string | null;
+  payment_history: PrintSupportPaymentHistoryItem[];
+  confirmed_by?: string | null;
+  confirmed_at?: string | null;
+  notes?: string | null;
+  created_by?: string;
+  created_at: string;
+  updated_at?: string;
 }
 
 export interface NotificationItem {

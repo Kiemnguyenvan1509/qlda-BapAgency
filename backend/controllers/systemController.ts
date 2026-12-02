@@ -11,6 +11,7 @@ import { CustomerModel } from '../models/CustomerModel';
 import { ProjectModel } from '../models/ProjectModel';
 import { FinanceModel } from '../models/FinanceModel';
 import { AttendancePayrollModel } from '../models/AttendancePayrollModel';
+import { PrintSupportModel } from '../models/PrintSupportModel';
 import { extractClientIp, isAdminActor } from '../utils/helpers';
 
 export class SystemController {
@@ -128,6 +129,9 @@ export class SystemController {
         settings,
         notifications,
         auditLogs,
+        printSupportRatesInfo,
+        printSupportJobs,
+        printSupportSettlements,
       ] = await Promise.all([
         SystemModel.getRoles(),
         SystemModel.getRolePermissions(),
@@ -156,6 +160,9 @@ export class SystemController {
         SystemModel.getSettings(),
         SystemModel.getNotifications(),
         SystemModel.getAuditLogs(),
+        PrintSupportModel.getRatesWithStatus(),
+        PrintSupportModel.getJobs(),
+        PrintSupportModel.getSettlements(),
       ]);
 
       // Tự động khôi phục vai trò gốc 'super_admin' nếu lỡ tay xóa trên Supabase Table Editor
@@ -212,6 +219,31 @@ export class SystemController {
         }
       }
 
+      // Tự động khởi tạo danh mục định mức Support in ấn mặc định nếu bảng đã tạo nhưng đang trống
+      let finalPrintSupportRates = printSupportRatesInfo.rows;
+      if (printSupportRatesInfo.ready && finalPrintSupportRates.length === 0) {
+        const db = getSupabaseDb();
+        if (db) {
+          const defaultRates = [
+            { code: 'SUP_CARD', category_name: 'Card visit', unit_label: 'Mẫu', default_price: 50000 },
+            { code: 'SUP_DECAL', category_name: 'Decal', unit_label: 'Mẫu', default_price: 50000 },
+            { code: 'SUP_TEM', category_name: 'Tem nhãn', unit_label: 'Mẫu', default_price: 50000 },
+            { code: 'SUP_TOROI', category_name: 'Tờ rơi', unit_label: 'Mặt', default_price: 100000 },
+            { code: 'SUP_MENU', category_name: 'Menu', unit_label: 'Trang', default_price: 80000 },
+            { code: 'SUP_CATALOGUE', category_name: 'Catalogue', unit_label: 'Trang', default_price: 100000 },
+            { code: 'SUP_STANDEE', category_name: 'Standee / Banner in', unit_label: 'Mẫu', default_price: 80000 },
+            { code: 'SUP_KHAC', category_name: 'Ấn phẩm in ấn khác', unit_label: 'Mẫu', default_price: 50000 },
+          ];
+          const { data: seededRates } = await db
+            .from('print_support_rates')
+            .upsert(defaultRates, { onConflict: 'code' })
+            .select('*');
+          if (seededRates && seededRates.length > 0) {
+            finalPrintSupportRates = seededRates;
+          }
+        }
+      }
+
       const safeUsers = users.map((u: Record<string, unknown>) => ({
         ...u,
         password_hash: undefined,
@@ -247,6 +279,10 @@ export class SystemController {
           settings,
           notifications,
           auditLogs,
+          printSupportSchemaReady: printSupportRatesInfo.ready,
+          printSupportRates: finalPrintSupportRates,
+          printSupportJobs,
+          printSupportSettlements,
         },
       });
     } catch (err: unknown) {
